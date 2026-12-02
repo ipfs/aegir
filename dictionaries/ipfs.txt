@@ -287,3 +287,4 @@ tlru
 hashlru
 peerid
 yazul
+SHASUMS

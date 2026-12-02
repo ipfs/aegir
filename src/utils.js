@@ -8,6 +8,7 @@
 import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { constants, createBrotliCompress, createGzip } from 'node:zlib'
 import { download } from '@electron/get'
@@ -140,6 +141,8 @@ function getPlatformPath () {
   }
 }
 
+const ELECTRON_DOWNLOAD_ATTEMPTS = 5
+
 export const getElectron = async () => {
   const pkg = await fs.readJSON('./package.json')
 
@@ -166,8 +169,30 @@ export const getElectron = async () => {
 
   const tasks = new Listr([{
     title: `Downloading electron: ${version}`,
-    task: async () => {
-      zipPath = await download(version)
+    task: async (_, task) => {
+      // GitHub's release asset CDN occasionally fails requests, sometimes with
+      // non-standard status codes like 618, or drops the connection, so retry
+      // the download, which also fetches SHASUMS256.txt
+      for (let attempt = 1; ; attempt++) {
+        try {
+          zipPath = await download(version)
+          break
+        } catch (err) {
+          // Node's fetch reports network errors with a generic message ("fetch
+          // failed", or "terminated" for a cut off body) and puts the reason on
+          // `cause`
+          const cause = err instanceof Error && err.cause != null ? ` (${err.cause})` : ''
+          const lastAttempt = attempt === ELECTRON_DOWNLOAD_ATTEMPTS
+          task.output = `Attempt ${attempt} of ${ELECTRON_DOWNLOAD_ATTEMPTS} failed: ${err}${cause}, ${lastAttempt ? 'giving up' : 'retrying'}`
+
+          if (lastAttempt) {
+            throw err
+          }
+
+          await delay(1000 * 2 ** (attempt - 1))
+        }
+      }
+
       electronPath = path.join(path.dirname(zipPath), getPlatformPath())
     }
   }, {

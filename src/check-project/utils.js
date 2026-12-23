@@ -350,7 +350,8 @@ export function constructManifest (manifest, manifestFields, repoUrl, homePage =
  * @param {string} version
  */
 export function calculateSiblingVersion (version) {
-  const [major, minor, patch] = version.split('.')
+  const [major, minor, ...rest] = version.split('.')
+  const patch = rest.join('.')
 
   if (major === '0') {
     if (minor === '0') {
